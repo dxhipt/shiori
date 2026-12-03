@@ -30,10 +30,20 @@ export function parseFeed(xml: string): Work[] {
   })
 }
 
+// Standard Ebooks rechaza las peticiones que salen de Cloudflare. No es un fallo del que avisar en
+// cada búsqueda: se deja de intentar hasta reabrir la app y queda el enlace a su web.
+let refused = false
+
 export const latest = async (signal?: AbortSignal): Promise<Work[]> => {
   const base = await proxyBase()
-  if (!base) return []
-  return parseFeed(await cached<string>('se:new', viaProxy(base, FEED), { gap: 1000, signal, text: true }, 12 * 3600_000))
+  if (!base || refused) return []
+  try {
+    return parseFeed(await cached<string>('se:new', viaProxy(base, FEED), { gap: 1000, signal, text: true }, 12 * 3600_000))
+  } catch (e) {
+    if (signal?.aborted) throw e
+    refused = true
+    return []
+  }
 }
 
 export const standardEbooks: Source = {

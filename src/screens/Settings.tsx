@@ -137,7 +137,7 @@ function Advanced({ proxy, apiKey, onClose }: { proxy: string; apiKey: string; o
     toast('Guardado')
     onClose()
   }}>
-    <Field label="Dirección del proxy de descargas" hint={bad ? <span className="text-danger">Tiene que empezar por https://</span> : 'Hace falta para descargar de Gutenberg y Standard Ebooks con un toque. Cómo crearlo gratis: archivo LEEME.'}>
+    <Field label="Dirección del proxy de descargas" hint={bad ? <span className="text-danger">Tiene que empezar por https://</span> : 'Hace falta para descargar de Project Gutenberg con un toque. Cómo crearlo gratis: archivo LEEME.'}>
       <input className={inputClass} type="text" inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder="https://shiori-proxy.tu-usuario.workers.dev" value={p} onChange={e => setP(e.target.value)} /></Field>
     <Field label="Clave de Google Books (opcional y gratuita)" hint="Google ya no deja buscar sin clave. Sin ella, los libros salen de Open Library.">
       <input className={inputClass} type="text" autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} value={k} onChange={e => setK(e.target.value)} /></Field>

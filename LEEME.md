@@ -94,7 +94,9 @@ Con el código ya en GitHub, entra en [vercel.com/new](https://vercel.com/new), 
 
 ## Activar las descargas gratis (proxy)
 
-Project Gutenberg y Standard Ebooks no dejan que otra web descargue sus libros directamente. Para leerlos con un toque hace falta un intermediario muy pequeño, que está en `proxy/worker.js`. Solo deja pasar esas webs y no guarda nada. Cloudflare lo aloja gratis.
+Project Gutenberg no deja que otra web descargue sus libros directamente. Para leerlos con un toque hace falta un intermediario muy pequeño, que está en `proxy/worker.js`. Solo deja pasar unas pocas direcciones y no guarda nada. Cloudflare lo aloja gratis.
+
+**Standard Ebooks** rechaza las peticiones que vienen de Cloudflare. Sus libros también son gratis y legales, pero hay que descargar el EPUB en su web e importarlo: la app te pone el enlace en «Gratis para leer».
 
 **Sin el proxy funciona todo lo demás.** En los libros gratuitos verás un botón para descargarlos en Safari e importarlos a mano.
 
