@@ -1,7 +1,7 @@
 import { APP_NAME } from '../config.ts'
 import { asBlob, db, putBlob } from '../db/db.ts'
 import { getPrefs } from '../db/prefs.ts'
-import type { Annotation, BookFile, Entry, Kind, Prefs, Session, Shelf } from '../db/types.ts'
+import type { Annotation, BookFile, Entry, Kind, Lang, Prefs, Session, Shelf } from '../db/types.ts'
 import { createZip, openZip } from '../files/zip.ts'
 import { FileError } from '../files/errors.ts'
 import { dayKey } from './stats.ts'
@@ -51,6 +51,8 @@ export function parseBackup(text: string): Backup {
       refs: Array.isArray(x.refs) ? x.refs.filter(r => isObj(r) && typeof r.provider === 'string' && typeof r.id === 'string') : [],
       track: { chapter: n(x.track?.chapter), volume: n(x.track?.volume), page: n(x.track?.page) },
       coverUrl: web(x.coverUrl), link: web(x.link),
+      languages: strings(x.languages).filter((l): l is Lang => l === 'es' || l === 'en'),
+      read: Array.isArray(x.read) ? x.read.filter(r => isObj(r) && typeof r.site === 'string' && web(r.url) && (r.lang === 'es' || r.lang === 'en')) : [],
       addedAt: n(x.addedAt, Date.now()), updatedAt: n(x.updatedAt),
     }
   })

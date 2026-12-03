@@ -19,7 +19,7 @@ export const newEntry = (data: Partial<Entry> & Pick<Entry, 'title' | 'kind'>): 
 export const fromWork = (w: Work) => ({
   kind: w.kind, title: w.title, authors: w.authors, year: w.year, synopsis: w.synopsis, genres: w.genres,
   pages: w.pages, chapters: w.chapters, volumes: w.volumes, status: w.status, coverUrl: w.coverUrl,
-  refs: w.refs, link: w.link,
+  refs: w.refs, link: w.link, languages: w.languages, read: w.read,
 })
 
 export async function findByRefs(refs: Entry['refs']): Promise<Entry | undefined> {

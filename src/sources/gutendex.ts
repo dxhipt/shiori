@@ -31,19 +31,24 @@ export const toWork = (b: Book): Work => ({
   free: { sourceId: 'gutenberg', data: String(b.id) },
 })
 
+/** Si Gutendex falla, no se le vuelve a esperar hasta pasado un rato. */
+let downUntil = 0
+
 export const gutenberg: Source = {
   id: 'gutenberg',
   name: 'Project Gutenberg',
   filters: ['all', 'free'],
   async search(query, _filter, signal) {
-    const p = new URLSearchParams({ search: query.toLowerCase(), copyright: 'false' })
+    const p = new URLSearchParams({ search: query.toLowerCase(), copyright: 'false', languages: 'en,es' })
     // Gutendex es un servidor pequeño: caché de una semana.
+    if (Date.now() < downUntil) return searchGutenberg(query, signal)
     let data: { results: Book[] }
     try {
       data = await cached<{ results: Book[] }>(
-      `gx:${query}`, `https://gutendex.com/books/?${p}`, { gap: 1500, signal, timeout: 9000 }, 7 * 86400_000)
+      `gx2:${query}`, `https://gutendex.com/books/?${p}`, { gap: 1500, signal, timeout: 9000 }, 7 * 86400_000)
     } catch (e) {
       if (signal?.aborted) throw e
+      downUntil = Date.now() + 10 * 60_000
       // Gutendex se cae a menudo. Open Library también sabe qué libros están en Gutenberg, aunque menos.
       const works = await searchGutenberg(query, signal).catch(() => [])
       if (works.length) return works

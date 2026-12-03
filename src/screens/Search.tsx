@@ -30,6 +30,7 @@ function Row({ work, saved }: { work: Work; saved: boolean }) {
       <span className="mt-0.5 line-clamp-1 text-[15px] text-muted">{work.authors.join(', ')}</span>
       <span className="mt-1.5 block text-[14px] text-muted"><span className="text-ink">{KIND_LABEL[work.kind]}</span>{facts.length > 0 && <>, {facts.join(', ')}</>}</span>
       {work.free && <span className="mt-1.5 block text-[14px] font-medium text-accent">Gratis{work.status && `, en ${work.status.toLowerCase()}`}</span>}
+      {!work.free && work.languages?.includes('es') && <span className="mt-1.5 block text-[14px] font-medium text-accent">En español</span>}
       {saved && <span className="mt-1.5 flex items-center gap-1 text-[14px]"><BookmarkCheck size={16} className="text-accent" />En tu biblioteca</span>}
     </span>
   </button>

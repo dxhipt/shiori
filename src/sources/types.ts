@@ -1,4 +1,4 @@
-import type { Kind, Ref } from '../db/types.ts'
+import type { Kind, Lang, ReadLink, Ref } from '../db/types.ts'
 
 /** Una obra encontrada en una o varias APIs. */
 export interface Work {
@@ -15,6 +15,8 @@ export interface Work {
   status?: string
   coverUrl?: string
   link?: string
+  languages?: Lang[]
+  read?: ReadLink[]
   refs: Ref[]
   /** Si se puede leer gratis y legalmente: qué fuente la sirve y su dato interno. */
   free?: { sourceId: string; data: string }

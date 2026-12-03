@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { BookOpen, Check, ChevronDown, ChevronLeft, Download, Ellipsis, ExternalLink, FilePlus2, Minus, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { db } from '../db/db.ts'
 import { addWork, deleteEntry, deleteFile, findByRefs, KIND_LABEL, restartEntry, setShelf, setTrack, SHELF_LABEL, updateEntry } from '../db/library.ts'
-import type { BookFile, Entry, Shelf, Track } from '../db/types.ts'
+import type { BookFile, Entry, Lang, Shelf, Track } from '../db/types.ts'
 import { attachDownload, relinkFile } from '../files/import.ts'
 import { entryProgress, nextFile, percent, sortFiles, trackLimit } from '../lib/progress.ts'
 import { back, getWork, go } from '../lib/router.ts'
@@ -16,7 +16,18 @@ import { Cover, CoverImage } from '../ui/Cover.tsx'
 import { confirmDialog, Sheet, toast } from '../ui/overlays.tsx'
 import { EditSheet, FinishSheet, MatchSheet, pickFiles, ShelfSheet, useImport } from '../ui/sheets.tsx'
 
-type Info = Pick<Entry, 'kind' | 'title' | 'authors' | 'year' | 'synopsis' | 'genres' | 'pages' | 'chapters' | 'volumes' | 'status' | 'link'>
+type Info = Pick<Entry, 'kind' | 'title' | 'authors' | 'year' | 'synopsis' | 'genres' | 'pages' | 'chapters' | 'volumes' | 'status' | 'link' | 'languages' | 'read' | 'refs'>
+
+const LANG_LABEL: Record<Lang, string> = { es: 'español', en: 'inglés' }
+
+const spanishShops = ({ title }: Info): [string, string][] => {
+  const q = encodeURIComponent(title)
+  return [
+    ['Casa del Libro', `https://www.casadellibro.com/?query=${q}`],
+    ['Google Play Libros', `https://play.google.com/store/search?q=${q}&c=books&hl=es`],
+    ['Amazon', `https://www.amazon.es/s?k=${encodeURIComponent(`${title} español`)}&i=stripbooks`],
+  ]
+}
 
 function Frame({ info, cover, menu, children }: { info: Info; cover: ReactNode; menu?: ReactNode; children: ReactNode }) {
   const [open, setOpen] = useState(false)
@@ -24,7 +35,9 @@ function Frame({ info, cover, menu, children }: { info: Info; cover: ReactNode; 
   const facts: [string, ReactNode][] = ([
     ['Tipo', KIND_LABEL[info.kind]], ['Año', info.year], ['Capítulos', info.chapters], ['Volúmenes', info.volumes],
     ['Páginas', info.pages], [info.kind === 'book' ? 'Idioma' : 'Estado', info.status],
+    ['Publicado en', info.languages?.map(l => LANG_LABEL[l]).join(' e ')],
   ] as [string, ReactNode][]).filter(([, v]) => v)
+  const isFree = info.refs.some(r => sourceById(r.provider))
   return <div className="fixed inset-0 z-30 bg-bg">
     <div className="scroller absolute inset-0 pb-[calc(32px+var(--safe-b))]">
       <div className="sticky top-0 z-10 flex justify-between bg-linear-to-b from-bg via-bg/85 to-transparent px-2 pt-[calc(6px+var(--safe-t))] pb-4">
@@ -46,6 +59,17 @@ function Frame({ info, cover, menu, children }: { info: Info; cover: ReactNode; 
         <dl className="mt-7 grid grid-cols-2 gap-x-6">
           {facts.map(([k, v]) => <div key={k} className="flex justify-between gap-3 border-b border-line py-2.5 text-[15px]"><dt className="text-muted">{k}</dt><dd className="text-right">{v}</dd></div>)}
         </dl>
+        {!!info.read?.length && <section className="mt-8">
+          <h2 className="font-title text-lg font-semibold">Webs oficiales</h2>
+          {info.read.map(r => <a key={r.url} href={r.url} target="_blank" rel="noreferrer" className="flex min-h-12 items-center justify-between border-b border-line last:border-0">
+            <span>{r.site}<span className="text-muted">, en {LANG_LABEL[r.lang]}</span></span><ExternalLink size={16} className="text-accent" /></a>)}
+        </section>}
+        {!isFree && <section className="mt-8">
+          <h2 className="font-title text-lg font-semibold">Buscarlo en español</h2>
+          <p className="mt-1 text-[14px] text-muted">Tiendas donde mirar si hay edición en español.</p>
+          {spanishShops(info).map(([name, url]) => <a key={name} href={url} target="_blank" rel="noreferrer" className="flex min-h-12 items-center justify-between border-b border-line last:border-0">
+            {name}<ExternalLink size={16} className="text-accent" /></a>)}
+        </section>}
         {info.link && <a href={info.link} target="_blank" rel="noreferrer" className="mt-3 inline-flex min-h-11 items-center gap-1.5 text-[15px] text-accent">Ver la ficha original<ExternalLink size={15} /></a>}
       </article>
     </div>

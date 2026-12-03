@@ -1,9 +1,11 @@
+import type { Lang, ReadLink } from '../db/types.ts'
 import type { Provider, Work } from './types.ts'
 import { cached } from '../lib/net.ts'
 import { plainText } from '../lib/text.ts'
 
 const FIELDS = `id format status chapters volumes genres synonyms siteUrl
   title { romaji english native } description(asHtml: false)
+  externalLinks { site url language type }
   startDate { year } coverImage { extraLarge large }
   staff(perPage: 4, sort: RELEVANCE) { edges { role node { name { full } } } }`
 
@@ -21,6 +23,7 @@ interface Media {
   title: { romaji: string | null; english: string | null; native: string | null }
   description: string | null; startDate: { year: number | null }
   coverImage: { extraLarge: string | null; large: string | null }
+  externalLinks?: { site: string; url: string; language: string | null; type: string }[] | null
   staff: { edges: { role: string; node: { name: { full: string } } }[] }
 }
 
@@ -37,7 +40,14 @@ const EXTRA: Record<string, string> = { 'Science Fiction': 'Ciencia ficción', H
 /** Nombre en español de un género, o undefined si es una etiqueta cualquiera. */
 export const genreName = (g: string): string | undefined => GENRE[g] ?? EXTRA[g]
 
+const LANGS: Record<string, Lang> = { Spanish: 'es', English: 'en' }
+
 export function toWork(m: Media): Work {
+  const read = (m.externalLinks ?? []).flatMap((l): ReadLink[] => {
+    const lang = LANGS[l.language ?? '']
+    return lang && l.type !== 'SOCIAL' && /^https?:/.test(l.url) ? [{ site: l.site, url: l.url.replace(/^http:/, 'https:'), lang }] : []
+  }).filter((l, i, all) => all.findIndex(x => x.site === l.site && x.lang === l.lang) === i)
+    .sort((a, b) => Number(b.lang === 'es') - Number(a.lang === 'es')).slice(0, 5)
   const title = m.title.english || m.title.romaji || m.title.native || 'Sin título'
   const authors = m.staff.edges.filter(e => /story|art|original|author/i.test(e.role) && !/assist|translat|letter|touch/i.test(e.role))
   return {
@@ -53,6 +63,8 @@ export function toWork(m: Media): Work {
     status: STATUS[m.status],
     coverUrl: m.coverImage.extraLarge ?? m.coverImage.large ?? undefined,
     link: m.siteUrl,
+    languages: [...new Set(read.map(r => r.lang))],
+    read,
     refs: [{ provider: 'anilist', id: String(m.id) }],
   }
 }
@@ -64,7 +76,7 @@ export const aniList: Provider = {
   async search(query, filter, signal) {
     const variables = { q: query, manga: filter !== 'novel', novel: filter !== 'manga' }
     const res = await cached<{ data: { manga?: { media: Media[] }; novel?: { media: Media[] } } }>(
-      `al:${filter}:${query}`, 'https://graphql.anilist.co', {
+      `al2:${filter}:${query}`, 'https://graphql.anilist.co', {
         gap: 2100, signal,
         init: {
           method: 'POST',

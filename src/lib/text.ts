@@ -1,6 +1,9 @@
 export const normalize = (s: string) =>
   s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 
+/** Sin artículos: «Lord of Mysteries» y «Lord of the Mysteries» son lo mismo para quien busca. */
+export const loose = (s: string) => normalize(s).replace(/(^| )(the|a|an|el|la|los|las)(?= )/g, '').trim()
+
 /** Convierte una sinopsis con HTML en texto plano seguro. */
 export function plainText(html: string | null | undefined): string {
   if (!html) return ''

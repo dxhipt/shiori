@@ -7,6 +7,10 @@ export type ComicFit = 'screen' | 'width' | 'height'
 /** Identificador de una ficha en una API externa, p. ej. { provider: 'anilist', id: '30002' }. */
 export interface Ref { provider: string; id: string }
 
+export type Lang = 'es' | 'en'
+/** Web oficial donde se publica en un idioma que entiendo. */
+export interface ReadLink { site: string; url: string; lang: Lang }
+
 export interface ReaderPrefs {
   fontSize: number
   font: 'literata' | 'sans' | 'atkinson' | 'original'
@@ -35,6 +39,9 @@ export interface Entry {
   /** Cambia cada vez que se guarda una portada nueva. */
   coverVersion?: number
   refs: Ref[]
+  /** Idiomas en los que consta que está publicado (solo español e inglés). */
+  languages?: Lang[]
+  read?: ReadLink[]
   link?: string
   shelf: Shelf
   track: Track

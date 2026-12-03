@@ -3,6 +3,8 @@ import { applyTrack, buildSpreads, entryProgress, fileAfter, learnSpeed, minutes
 import { bestStreak, dayKey, finishedByMonth, goalPace, lastDays, streak, topGenres, totals } from '../src/lib/stats.ts'
 import { formatBytes, formatDuration, parseVolume, volumeLabel } from '../src/lib/text.ts'
 import { mergeById, parseBackup } from '../src/lib/backup.ts'
+import { fromWikidata, looksSpanish } from '../src/sources/translate.ts'
+import { toWork as openLibraryWork } from '../src/sources/openlibrary.ts'
 import { parseKitsu } from '../src/sources/kitsu.ts'
 import { mergeResults } from '../src/sources/merge.ts'
 import { flipName, toWork as gutenbergWork } from '../src/sources/gutendex.ts'
@@ -155,6 +157,31 @@ describe('búsqueda', () => {
   it('encuentra el título aunque falte un artículo', () => {
     const r = mergeResults([[w({ title: 'Lord of Mysteries 2: otra cosa' }), w({ title: 'Lord of the Mysteries' })]], 'lord of mysteries')
     expect(r[0].title).toBe('Lord of the Mysteries')
+  })
+  it('reconoce lo escrito en español y saca el título en inglés de Wikidata', () => {
+    expect(['señor de los misterios', 'ataque a los titanes', 'lord of mysteries', 'dune', 'solo leveling'].map(looksSpanish)).toEqual([true, true, false, false, false])
+    const claims = (id: string) => ({ P31: [{ mainsnak: { datavalue: { value: { id } } } }] })
+    const label = (es: string, en: string) => ({ es: { value: es }, en: { value: en } })
+    expect(fromWikidata('ataque a los titanes', { entities: {
+      a: { labels: label('Ataque a los Titanes', 'Attack on Titan'), claims: claims('Q21198342') },
+      pelicula: { labels: label('Ataque a los titanes', 'La película'), claims: claims('Q11424') },
+      otra: { labels: label('Otra cosa', 'Something else'), claims: claims('Q8274') },
+    } })).toEqual(['Attack on Titan'])
+  })
+  it('ordena por el título en inglés cuando se busca en español', () => {
+    const r = mergeResults([[w({ title: 'Los misterios del señor X' }), w({ title: 'Lord of the Mysteries' })]], 'señor de los misterios', ['Lord of Mysteries'])
+    expect(r[0].title).toBe('Lord of the Mysteries')
+  })
+  it('quita lo que no tiene que ver, salvo que no haya otra cosa', () => {
+    const soft = w({ title: 'Soft Shell' })
+    expect(mergeResults([[soft, w({ title: 'El nombre del viento' })]], 'el nombre del viento')).toHaveLength(1)
+    expect(mergeResults([[soft]], 'el nombre del viento')).toHaveLength(1)
+  })
+  it('prefiere la edición en español y anota los idiomas', () => {
+    expect(openLibraryWork({ key: '/works/1', title: 'The Name of the Wind', language: ['eng', 'spa', 'fre'], editions: { docs: [{ title: 'El nombre del viento', language: ['spa'] }] } }))
+      .toMatchObject({ title: 'El nombre del viento', languages: ['es', 'en'] })
+    expect(openLibraryWork({ key: '/works/2', title: '無職転生 1', language: ['eng'], editions: { docs: [{ title: 'Mushoku Tensei 1', language: ['eng'] }] } }))
+      .toMatchObject({ title: 'Mushoku Tensei 1', languages: ['en'] })
   })
   it('entiende las fichas de Kitsu', () => {
     const [n, ...rest] = parseKitsu({

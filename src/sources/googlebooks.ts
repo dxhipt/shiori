@@ -8,7 +8,7 @@ interface Volume {
   id: string
   volumeInfo: {
     title: string; subtitle?: string; authors?: string[]; publishedDate?: string; description?: string
-    pageCount?: number; categories?: string[]; imageLinks?: { thumbnail?: string }; infoLink?: string
+    pageCount?: number; categories?: string[]; imageLinks?: { thumbnail?: string }; infoLink?: string; language?: string
   }
 }
 
@@ -27,6 +27,7 @@ export const toWork = ({ id, volumeInfo: v }: Volume): Work => ({
   genres: mapGenres(v.categories),
   coverUrl: v.imageLinks?.thumbnail?.replace(/^http:/, 'https:').replace('&edge=curl', ''),
   link: v.infoLink?.replace(/^http:/, 'https:'),
+  languages: v.language === 'es' || v.language === 'en' ? [v.language] : [],
   refs: [{ provider: 'googlebooks', id }],
 })
 
@@ -41,7 +42,7 @@ export const googleBooks: Provider = {
     try {
       const data = await cached<{ items?: Volume[] }>(
         `gb:${query}`, `https://www.googleapis.com/books/v1/volumes?${p}`, { gap: 1000, signal })
-      return (data.items ?? []).map(toWork)
+      return (data.items ?? []).filter(v => /^(es|en)/.test(v.volumeInfo.language ?? 'es')).map(toWork)
     } catch (e) {
       if (!key && e instanceof SourceError) {
         // Sin clave es lo normal: Open Library cubre los libros, así que no se molesta con un aviso.
