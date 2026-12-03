@@ -248,6 +248,18 @@ const media = (id: number, format: string, title: string, chapters: number | nul
   staff: { edges: [{ role: 'Story & Art', node: { name: { full: 'Ana Autora' } } }] },
 })
 
+test('lo que no sale en ningún catálogo se añade a mano', async ({ page }) => {
+  await page.getByRole('button', { name: 'Buscar', exact: true }).click()
+  await page.getByRole('textbox', { name: 'Buscar', exact: true }).fill('Novela inventada')
+  await page.getByRole('button', { name: 'Añadirlo a mano' }).click()
+  await page.getByLabel('Capítulos en total').fill('120')
+  await page.waitForTimeout(300)
+  await shot(page, '24-a-mano')
+  await page.getByRole('button', { name: 'Añadir a «Quiero leer»' }).click()
+  await expect(page.getByRole('heading', { name: 'Novela inventada', level: 1 })).toBeVisible()
+  expect((await rows(page, 'entries'))[0]).toMatchObject({ kind: 'novel', shelf: 'want', chapters: 120 })
+})
+
 test('buscar, añadir, +1 capítulo, estadísticas y copia en otro móvil', async ({ page, browser }) => {
   const json = { access: { 'access-control-allow-origin': '*' } }
   await page.route('https://graphql.anilist.co/**', r => r.request().method() === 'OPTIONS'

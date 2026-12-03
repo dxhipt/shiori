@@ -33,6 +33,9 @@ const GENRE: Record<string, string> = {
   Romance: 'Romance', 'Sci-Fi': 'Ciencia ficción', 'Slice of Life': 'Vida cotidiana', Sports: 'Deportes',
   Supernatural: 'Sobrenatural', Thriller: 'Thriller', Ecchi: 'Ecchi',
 }
+const EXTRA: Record<string, string> = { 'Science Fiction': 'Ciencia ficción', Historical: 'Histórica', Isekai: 'Isekai', Steampunk: 'Steampunk', 'Martial Arts': 'Artes marciales' }
+/** Nombre en español de un género, o undefined si es una etiqueta cualquiera. */
+export const genreName = (g: string): string | undefined => GENRE[g] ?? EXTRA[g]
 
 export function toWork(m: Media): Work {
   const title = m.title.english || m.title.romaji || m.title.native || 'Sin título'

@@ -3,6 +3,7 @@ import { applyTrack, buildSpreads, entryProgress, fileAfter, learnSpeed, minutes
 import { bestStreak, dayKey, finishedByMonth, goalPace, lastDays, streak, topGenres, totals } from '../src/lib/stats.ts'
 import { formatBytes, formatDuration, parseVolume, volumeLabel } from '../src/lib/text.ts'
 import { mergeById, parseBackup } from '../src/lib/backup.ts'
+import { parseKitsu } from '../src/sources/kitsu.ts'
 import { mergeResults } from '../src/sources/merge.ts'
 import { flipName, toWork as gutenbergWork } from '../src/sources/gutendex.ts'
 import type { BookFile, Entry, Session } from '../src/db/types.ts'
@@ -143,6 +144,33 @@ describe('búsqueda', () => {
   it('no mezcla un manga con su novela ni dos autores distintos', () => {
     expect(mergeResults([[w({ kind: 'manga', title: 'Overlord' }), w({ kind: 'novel', title: 'Overlord' })]], 'overlord')).toHaveLength(2)
     expect(mergeResults([[w({ title: 'Poemas', authors: ['Ana Ruiz'] })], [w({ title: 'Poemas', authors: ['Luis Gil'] })]], 'poemas')).toHaveLength(2)
+  })
+  it('junta AniList y Kitsu sin mezclar versiones distintas', () => {
+    const al = w({ kind: 'manga', title: 'Lord of Mysteries', year: 2025, refs: [{ provider: 'anilist', id: '5' }] })
+    const same = w({ kind: 'manga', title: 'Lord of Mysteries (2025)', refs: [{ provider: 'kitsu', id: '1' }, { provider: 'anilist', id: '5' }] })
+    const old = w({ kind: 'manga', title: 'Lord of Mysteries', year: 2020, refs: [{ provider: 'kitsu', id: '2' }] })
+    const novel = w({ kind: 'novel', title: 'Lord of the Mysteries', refs: [{ provider: 'kitsu', id: '3' }] })
+    expect(mergeResults([[al], [same, old, novel]], 'lord of mysteries')).toHaveLength(3)
+  })
+  it('encuentra el título aunque falte un artículo', () => {
+    const r = mergeResults([[w({ title: 'Lord of Mysteries 2: otra cosa' }), w({ title: 'Lord of the Mysteries' })]], 'lord of mysteries')
+    expect(r[0].title).toBe('Lord of the Mysteries')
+  })
+  it('entiende las fichas de Kitsu', () => {
+    const [n, ...rest] = parseKitsu({
+      data: [
+        { type: 'manga', id: '56175', attributes: { subtype: 'novel', titles: { en_us: 'Lord of the Mysteries', zh_cn: '诡秘之主' }, abbreviatedTitles: ['LotM'], canonicalTitle: 'Lord of the Mysteries', status: 'finished', startDate: '2018-01-01', chapterCount: 1430, volumeCount: 8, slug: 'lotm' },
+          relationships: { categories: { data: [{ type: 'categories', id: '1' }, { type: 'categories', id: '2' }] }, staff: { data: [{ type: 'mediaStaff', id: '9' }] } } },
+        { type: 'manga', id: '2', attributes: { ageRating: 'R18' } },
+      ],
+      included: [
+        { type: 'categories', id: '1', attributes: { title: 'Mystery' } }, { type: 'categories', id: '2', attributes: { title: 'Vampire' } },
+        { type: 'mediaStaff', id: '9', attributes: { role: 'Story' }, relationships: { person: { data: { type: 'people', id: '7' } } } },
+        { type: 'people', id: '7', attributes: { name: 'Cuttlefish' } },
+      ],
+    })
+    expect(rest).toHaveLength(0)
+    expect(n).toMatchObject({ kind: 'novel', title: 'Lord of the Mysteries', year: 2018, chapters: 1430, genres: ['Misterio'], authors: ['Cuttlefish'], status: 'Terminado' })
   })
   it('pone primero el título exacto', () => {
     expect(mergeResults([[w({ title: 'Guía de Dune', authors: ['A'] }), w({ title: 'Dune', authors: ['B'] })]], 'dune')[0].title).toBe('Dune')

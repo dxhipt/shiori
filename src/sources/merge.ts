@@ -17,11 +17,15 @@ const sharesRef = (a: Work, b: Work) =>
   a.refs.some(r => b.refs.some(s => r.provider === s.provider && r.id === s.id))
 
 function sameWork(a: Work, b: Work): boolean {
-  if (sharesRef(a, b)) return true
   // Un manga y su novela original comparten título y autor, pero son obras distintas.
   if (a.kind !== b.kind && a.kind !== 'book' && b.kind !== 'book') return false
-  // Dentro de AniList, dos fichas son siempre dos obras.
-  if (a.kind !== 'book' && b.kind !== 'book') return false
+  if (sharesRef(a, b)) return true
+  if (a.kind !== 'book' && b.kind !== 'book') {
+    // Dos fichas de un mismo catálogo son siempre dos obras.
+    if (a.refs.some(r => b.refs.some(s => r.provider === s.provider))) return false
+    // Y una nueva versión del mismo cómic, años después, también.
+    if (a.year && b.year && Math.abs(a.year - b.year) > 1) return false
+  }
   // Dos textos gratuitos distintos son dos ediciones (por ejemplo, en dos idiomas).
   if (a.free && b.free) return false
   const ta = titles(a)
@@ -49,10 +53,13 @@ function merge(a: Work, b: Work): Work {
   }
 }
 
+/** «Lord of Mysteries» y «Lord of the Mysteries» son lo mismo para quien busca. */
+const loose = (s: string) => normalize(s).replace(/(^| )(the|a|an|el|la|los|las)(?= )/g, '').trim()
+
 function score(w: Work, query: string): number {
-  const q = normalize(query)
+  const q = loose(query)
   let best = 0
-  for (const t of titles(w)) {
+  for (const t of new Set([w.title, ...w.altTitles].map(loose))) {
     if (t === q) best = Math.max(best, 100)
     else if (t.startsWith(q + ' ')) best = Math.max(best, 70)
     else if (` ${t} `.includes(` ${q} `)) best = Math.max(best, 50)

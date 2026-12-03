@@ -2,13 +2,14 @@ import type { Provider, SearchFilter, Source, Work } from './types.ts'
 import { openLibrary } from './openlibrary.ts'
 import { googleBooks } from './googlebooks.ts'
 import { aniList } from './anilist.ts'
+import { kitsu } from './kitsu.ts'
 import { gutenberg } from './gutendex.ts'
 import { standardEbooks } from './standardebooks.ts'
 import { mergeResults } from './merge.ts'
 import { SourceError } from '../lib/net.ts'
 
 /** Buscadores de fichas. El orden decide quién manda al juntar duplicados. */
-export const PROVIDERS: Provider[] = [aniList, openLibrary, googleBooks]
+export const PROVIDERS: Provider[] = [aniList, kitsu, openLibrary, googleBooks]
 
 /** Fuentes de lectura legales. Añade aquí las nuevas. */
 export const SOURCES: Source[] = [gutenberg, standardEbooks]

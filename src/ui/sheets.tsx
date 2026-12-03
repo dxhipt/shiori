@@ -2,13 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { ChevronDown, Check, Search, Sparkles } from 'lucide-react'
 import { db } from '../db/db.ts'
-import { completeWith, finishEntry, KIND_LABEL, SHELF_LABEL, SHELVES, setShelf, updateEntry } from '../db/library.ts'
+import { completeWith, finishEntry, KIND_LABEL, newEntry, SHELF_LABEL, SHELVES, setShelf, updateEntry } from '../db/library.ts'
 import type { Entry, Kind, Shelf } from '../db/types.ts'
 import { ACCEPT, importFiles, type ImportResult } from '../files/import.ts'
 import { saveCover } from '../lib/covers.ts'
 import { plural } from '../lib/text.ts'
 import { searchAll, type SearchState } from '../sources/index.ts'
-import { workKey } from '../lib/router.ts'
+import { go, workKey } from '../lib/router.ts'
 import type { SearchFilter } from '../sources/types.ts'
 import { Button, Field, inputClass, Segmented, Stars } from './controls.tsx'
 import { Cover, CoverImage } from './Cover.tsx'
@@ -93,6 +93,29 @@ export function EditSheet({ entry, onClose }: { entry: Entry; onClose: () => voi
       }}>Cambiar portada</Button>
       <Button variant="primary" disabled={!f.title.trim()} onClick={() => void save()}>Guardar</Button>
     </div>
+  </Sheet>
+}
+
+/** Para lo que no sale en ningún catálogo. */
+export function ManualSheet({ title, kind, onClose }: { title: string; kind: Kind; onClose: () => void }) {
+  const [f, setF] = useState({ title, kind, author: '', chapters: '' })
+  const add = async () => {
+    const entry = newEntry({
+      title: f.title.trim(), kind: f.kind, authors: f.author.split(',').map(s => s.trim()).filter(Boolean), chapters: num(f.chapters),
+    })
+    await db.entries.add(entry)
+    onClose()
+    go(`ficha/${entry.id}`)
+  }
+  return <Sheet title="Añadir a mano" onClose={onClose}>
+    <form className="flex flex-col gap-4 pt-1" onSubmit={e => { e.preventDefault(); if (f.title.trim()) void add() }}>
+      <Field label="Título"><input className={inputClass} value={f.title} onChange={e => setF({ ...f, title: e.target.value })} /></Field>
+      <Segmented label="Tipo" options={KINDS} value={f.kind} onChange={k => setF({ ...f, kind: k })} />
+      <Field label="Autor (opcional)"><input className={inputClass} value={f.author} onChange={e => setF({ ...f, author: e.target.value })} /></Field>
+      <Field label="Capítulos en total (opcional)"><input className={inputClass} inputMode="numeric" value={f.chapters} onChange={e => setF({ ...f, chapters: e.target.value })} /></Field>
+      <Button type="submit" variant="primary" disabled={!f.title.trim()}>Añadir a «Quiero leer»</Button>
+      <p className="text-center text-[14px] text-muted">La portada se pone después, en «Editar ficha».</p>
+    </form>
   </Sheet>
 }
 

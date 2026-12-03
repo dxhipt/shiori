@@ -10,6 +10,7 @@ import { latest } from '../sources/standardebooks.ts'
 import type { SearchFilter, Work } from '../sources/types.ts'
 import { Chips, Empty } from '../ui/controls.tsx'
 import { CoverImage } from '../ui/Cover.tsx'
+import { ManualSheet } from '../ui/sheets.tsx'
 
 const FILTERS: [SearchFilter, string][] = [
   ['all', 'Todo'], ['book', 'Libros'], ['manga', 'Manga'], ['novel', 'Novelas ligeras'], ['free', 'Gratis para leer'],
@@ -40,6 +41,7 @@ export function Search() {
   const [state, setState] = useState<SearchState | null>(null)
   const [fresh, setFresh] = useState<Work[]>([])
   const saved = useLiveQuery(async () => new Set((await db.entries.toArray()).flatMap(e => e.refs.map(r => `${r.provider}:${r.id}`))), [])
+  const [manual, setManual] = useState(false)
   const query = text.trim().replace(/\s+/g, ' ')
   const ready = query.length >= 2
 
@@ -74,6 +76,7 @@ export function Search() {
       <div className="mt-3"><Chips label="Tipo" options={FILTERS} value={filter} onChange={setFilter} /></div>
     </div>
 
+    {manual && <ManualSheet title={query} kind={filter === 'all' || filter === 'free' ? 'novel' : filter} onClose={() => setManual(false)} />}
     {!ready && (filter === 'free' && fresh.length > 0
       ? <section className="anim-rise"><h2 className="pt-2 pb-1 font-title text-xl font-semibold">Novedades de Standard Ebooks</h2>
         {fresh.map(w => <Row key={workKey(w)} work={w} saved={isSaved(w)} />)}</section>
@@ -90,6 +93,10 @@ export function Search() {
       {loading && state.works.length > 0 && <p role="status" className="anim-pulse py-4 text-center text-[14px] text-muted">Buscando en más sitios…</p>}
       {!loading && !state.works.length && !state.errors.length && <p className="py-12 text-center text-muted">No encuentro nada con «{query}». Prueba con el título original o con el autor.</p>}
       {state.errors.map(e => <p key={e.name} className="mt-2 rounded-xl bg-surface px-4 py-3 text-[14px] text-muted"><span className="font-medium text-ink">{e.name}</span>: {e.message}.</p>)}
+      {filter !== 'free' && !loading && <div className="mt-4 border-t border-line pt-4 text-center">
+        <p className="text-[15px] text-muted">¿No está lo que buscas?</p>
+        <button className="press min-h-11 px-4 font-medium text-accent" onClick={() => setManual(true)}>Añadirlo a mano</button>
+      </div>}
       {filter === 'free' && !loading && <div className="mt-4 text-[15px]">
         <p className="text-muted">También puedes buscar «{query}» en sus webs, descargar el EPUB e importarlo aquí:</p>
         {SOURCES.map(s => <a key={s.id} href={s.browseUrl(query)} target="_blank" rel="noreferrer" className="flex min-h-11 items-center gap-2 font-medium text-accent">{s.name}<ExternalLink size={15} /></a>)}

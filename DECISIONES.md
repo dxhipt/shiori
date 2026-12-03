@@ -9,6 +9,8 @@ Qué se decidió al construir Shiori y por qué. Las comprobaciones de las APIs 
 - **Gutendex con reserva.** No respondió en ninguna prueba. Se le esperan 9 segundos y después se pregunta a Open Library, que enlaza parte del catálogo de Gutenberg (menos libros y sin idioma).
 - **Standard Ebooks: solo sus novedades.** Su catálogo OPDS completo es para mecenas (401). Se usa el feed público de novedades, con unos 15 títulos, y un enlace a su buscador. Además, su web responde 403 a las peticiones que salen de Cloudflare: desde el proxy publicado no hay novedades ni descarga directa. Se respeta, no se intenta esquivar, y queda el enlace.
 - **Google Books necesita clave.** Sin ella responde 429 con cuota diaria 0. La clave es opcional y se escribe en Ajustes. Sin clave, la app deja de intentarlo durante 24 horas.
+- **Kitsu completa a AniList.** AniList no tiene muchas novelas web chinas, coreanas e inglesas (*Lord of the Mysteries*, *Shadow Slave*, *Reverend Insanity*). Kitsu sí, es gratis, sin clave y con CORS. Enlaza sus fichas con las de AniList, y con eso se quitan los duplicados. MangaUpdates rechaza peticiones de otras webs.
+- **Añadir a mano.** Ningún catálogo lo tiene todo: al final de los resultados se puede crear la ficha.
 - **Límites de uso.** Open Library permite 1 petición por segundo y AniList 30 por minuto. Las peticiones se espacian y las respuestas se guardan un día.
 - **Tiempos de espera a mano.** `AbortSignal.any` con `AbortSignal.timeout` no llegaba a saltar en WebKit y la búsqueda se quedaba colgada. Se usa un `AbortController` con `setTimeout`.
 - **Sinopsis de AniList.** Suelen venir en inglés. No se traducen: haría falta un servicio externo.

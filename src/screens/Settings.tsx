@@ -103,7 +103,7 @@ export function Settings() {
       <Link label="Fuentes y conexión" detail="Proxy de descargas y Google Books" onClick={() => setSheet('advanced')} />
       <Link label="Borrar todos los datos" danger onClick={() => void wipe()} />
     </Group>
-    <p className="pb-4 text-center text-[13px] text-muted">{APP_NAME} {__APP_VERSION__}. Datos de Open Library, AniList, Google Books, Project Gutenberg y Standard Ebooks.</p>
+    <p className="pb-4 text-center text-[13px] text-muted">{APP_NAME} {__APP_VERSION__}. Datos de Open Library, AniList, Kitsu, Google Books, Project Gutenberg y Standard Ebooks.</p>
 
     {sheet === 'reader' && <Sheet title="Ajustes de lectura" onClose={() => setSheet(null)}>
       <ReaderSettings value={r} onChange={p => void setPrefs({ reader: { ...r, ...p } })} />
