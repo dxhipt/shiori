@@ -5,3 +5,7 @@ compatibility_date = "2026-01-01"
 # Cambia esto por la dirección donde publiques la app (sin barra final ni subcarpeta):
 [vars]
 ALLOWED_ORIGINS = "https://dxhipt.github.io"
+
+# Traducción al español en el lector (cuota diaria gratuita de Workers AI).
+[ai]
+binding = "AI"

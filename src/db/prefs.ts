@@ -18,6 +18,7 @@ export const DEFAULT_PREFS: Prefs = {
   librarySort: 'recent',
   proxyUrl: '',
   googleBooksKey: '',
+  translateOk: false,
 }
 
 export const withDefaults = (v?: Partial<Prefs>): Prefs =>

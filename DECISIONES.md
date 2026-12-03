@@ -31,6 +31,12 @@ Qué se decidió al construir Shiori y por qué. Las comprobaciones de las APIs 
 - **Nada de scripts dentro de los EPUB.** El lector los muestra en un iframe del mismo origen, así que una CSP en la versión compilada impide que se ejecuten. En desarrollo no hay CSP, porque Vite necesita scripts en línea.
 - **PDF con el lector de cómics.** Se trata como páginas de imagen, con los mismos modos y zoom.
 
+- **Traducción con Workers AI en el propio proxy.** Los traductores gratuitos sin clave dan unas 5.000 letras al día, menos que un capítulo. Cloudflare regala 10.000 «neuronas» diarias. Se usa Gemma 4 (26B) y, si falla o se salta un párrafo, Llama 3.1 (8B). En el plan gratuito no se puede gastar dinero: al llegar al tope, da error.
+- **La traducción cambia el texto, no la estructura.** Cada párrafo va entero a un solo nodo y los demás se vacían, para que las posiciones sigan valiendo. Se pierden las cursivas sueltas dentro de un párrafo.
+- **Posiciones y subrayados recuerdan si eran de la traducción.** Al cambiar de idioma se va al principio del párrafo. Un subrayado solo se pinta sobre el texto en el que se hizo.
+- **Las traducciones no van en la copia de seguridad.** Se pueden volver a generar.
+- **No se repiten estilos iguales en el lector.** Recargaba la tipografía al terminar de abrir y, en WebKit, a veces reabría una página antes.
+
 ## App
 
 - **Rutas con `#` y `base: './'`.** Funciona igual en la subcarpeta de GitHub Pages, en Netlify y en Vercel, sin reglas de redirección.

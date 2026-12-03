@@ -48,6 +48,8 @@ export interface Entry {
   rating?: number
   review?: string
   readerPrefs?: Partial<ReaderPrefs>
+  /** Leer este libro traducido al español. */
+  translate?: boolean
   comicMode?: ComicMode
   comicFit?: ComicFit
   addedAt: number
@@ -71,6 +73,8 @@ export interface BookFile {
   pageCount?: number
   /** Posición exacta: CFI en EPUB, número de página (desde 0) en manga y PDF. */
   cfi?: string
+  /** La posición se guardó leyendo la traducción: dentro del párrafo no coincide con el original. */
+  translated?: boolean
   page?: number
   fraction: number
   done?: boolean
@@ -88,6 +92,8 @@ export interface Annotation {
   fraction: number
   text?: string
   color?: string
+  /** Hecha sobre la traducción: solo se dibuja sobre ella. */
+  translated?: boolean
   note?: string
   chapter?: string
   createdAt: number
@@ -116,7 +122,12 @@ export interface Prefs {
   librarySort: 'recent' | 'title' | 'author' | 'progress' | 'added'
   proxyUrl: string
   googleBooksKey: string
+  /** Ya he aceptado que el texto de los capítulos se envíe a mi proxy para traducirlo. */
+  translateOk: boolean
 }
+
+/** Un párrafo traducido. La clave lleva el archivo y la huella del texto original. */
+export interface TranslationRow { key: string; fileId: string; text: string }
 
 export interface Blobs { fileId: string; blob: Blob | ArrayBuffer }
 export interface CoverRow { entryId: string; blob: Blob | ArrayBuffer }

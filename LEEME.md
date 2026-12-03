@@ -5,6 +5,7 @@ App personal para leer y llevar la cuenta de novelas ligeras, manga y libros. Se
 - [Probarla en el iPhone desde el PC](#probarla-en-el-iphone-desde-el-pc)
 - [Publicarla gratis](#publicarla-gratis)
 - [Activar las descargas gratis](#activar-las-descargas-gratis-proxy)
+- [Leer en español un libro en inglés](#leer-en-español-un-libro-en-inglés)
 - [Instalarla en el iPhone](#instalarla-en-el-iphone)
 - [Pasar libros del PC al iPhone](#pasar-libros-del-pc-al-iphone)
 - [Copias de seguridad](#copias-de-seguridad)
@@ -113,6 +114,18 @@ También puedes desplegarlo desde la terminal. Pon antes tu dirección en `ALLOW
 ```powershell
 npx wrangler deploy --config proxy/wrangler.toml
 ```
+
+## Leer en español un libro en inglés
+
+En el lector de EPUB, toca el centro de la pantalla y después el icono de idiomas (**文A**). El capítulo se va traduciendo, empezando por la página que tienes delante, y el siguiente se adelanta solo. Otro toque vuelve al original.
+
+- La hace una inteligencia artificial: se entiende bien, pero puede equivocarse y no iguala a una edición oficial.
+- Lo traducido se guarda en el móvil. Volver a leerlo no gasta y funciona sin conexión.
+- Es gratis, con un tope diario que se renueva a las 00:00 UTC. Si se acaba, la app avisa y el resto se queda en el idioma original.
+- El texto del capítulo se envía a tu proxy de Cloudflare para traducirlo.
+- Solo funciona con EPUB. En manga, cómic y PDF las páginas son imágenes.
+
+**Para activarla** hace falta el proxy del apartado anterior y un paso más: en el Worker, **Bindings > Add binding > Workers AI**, con el nombre de variable `AI`. Si lo creaste antes de que existiera la traducción, pega también el código nuevo de `proxy/worker.js`.
 
 ## Instalarla en el iPhone
 

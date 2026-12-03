@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Bookmark, ChevronDown, ChevronLeft, Copy, List, MessageSquareText, Trash2, Type } from 'lucide-react'
+import { Bookmark, ChevronDown, ChevronLeft, Copy, Languages, List, MessageSquareText, Trash2, Type } from 'lucide-react'
 import 'foliate-js/view.js'
 import type { FoliateView, Location, TocItem } from 'foliate-js/view.js'
 import { Overlayer } from 'foliate-js/overlayer.js'
@@ -9,16 +9,38 @@ import { db, uid } from '../db/db.ts'
 import { saveFilePosition, updateEntry } from '../db/library.ts'
 import { DEFAULT_PREFS, getPrefs, setPrefs, usePrefs } from '../db/prefs.ts'
 import type { Annotation, ReaderPrefs } from '../db/types.ts'
+import { proxyBase } from '../lib/net.ts'
+import { go } from '../lib/router.ts'
 import { learnSpeed, minutesLeft, percent, wholePixelGap } from '../lib/progress.ts'
 import { Button, inputClass, Range, Segmented, Toggle } from '../ui/controls.tsx'
-import { Sheet, toast } from '../ui/overlays.tsx'
+import { confirmDialog, Sheet, toast } from '../ui/overlays.tsx'
 import { useReadingSession, useWakeLock } from './hooks.ts'
 import type { ReaderProps } from './Reader.tsx'
 import { ReaderSettings } from './ReaderSettings.tsx'
+import { Translator } from './translator.ts'
 import { bookCss, HIGHLIGHTS, THEMES } from './theme.ts'
 
 const BYTES_PER_PAGE = 1500 // Lo que foliate-js considera una página.
 const BYTES_PER_TIME = 1600 // Unidad en la que devuelve lo que queda de capítulo.
+
+/** La misma posición, pero al principio del párrafo: vale igual en el original y en la traducción. */
+const paragraphStart = (cfi: string) => cfi.replace(/:\d+/g, ':0')
+
+/**
+ * Lleva el principio a la primera letra. Si la posición cae en el espacio del corte de página,
+ * WebKit unas veces lo da por la página anterior y otras por la siguiente.
+ */
+function skipSpaces(range: Range): Range {
+  const r = range.cloneRange()
+  const node = r.startContainer
+  if (node.nodeType !== Node.TEXT_NODE) return r
+  const { data } = node as Text
+  let i = r.startOffset
+  while (i < data.length && /s/.test(data[i])) i++
+  // Con la palabra entera el rectángulo es siempre el de su línea.
+  if (i < data.length) { r.setStart(node, i); if (r.collapsed) r.setEnd(node, i + 1) }
+  return r
+}
 
 interface Selected { cfi: string; text: string }
 
@@ -47,6 +69,9 @@ export default function EpubReader({ file, entry, blob, onEnd, onClose }: Reader
   const [selected, setSelected] = useState<Selected | null>(null)
   const [editing, setEditing] = useState<Annotation | null>(null)
   const [chapterEnd, setChapterEnd] = useState(false)
+  const [translating, setTranslating] = useState<number | null>(null)
+  const [noProxy, setNoProxy] = useState(false)
+  const translator = useRef<Translator | null>(null)
   const session = useReadingSession(entry.id)
   useWakeLock(prefs.wakeLock)
 
@@ -56,6 +81,33 @@ export default function EpubReader({ file, entry, blob, onEnd, onClose }: Reader
   live.current = { annotations, settings, onEnd, bars, selected }
   const doneAsked = useRef(!!file.done)
 
+  /** Va a una posición guardada, se hiciera sobre el original o sobre la traducción. */
+  const goToCfi = useCallback(async (cfi: string, translated = false) => {
+    const v = view.current, t = translator.current
+    if (!v) return
+    const precise = async () => {
+      await v.goTo(cfi)
+      const { index, anchor } = v.resolveNavigation(cfi)
+      const doc = v.renderer.getContents().find(c => c.index === index)?.doc
+      const range = doc && anchor(doc)
+      if (range && typeof range === 'object' && 'startContainer' in range) await v.renderer.scrollToAnchor(skipSpaces(range))
+    }
+    if (!t?.on && !translated) return precise()
+    await v.goTo(paragraphStart(cfi))
+    await t?.ready
+    // Si el texto es el mismo que entonces, se afina hasta la palabra exacta.
+    if (!!t?.on === translated && view.current === v) await precise().catch(() => {})
+  }, [])
+
+  /** Dibuja los subrayados que corresponden al texto que se ve. */
+  const drawHighlights = useCallback((all = live.current.annotations ?? []) => {
+    for (const a of all) if (a.type === 'highlight' && a.cfi) {
+      const show = !!a.translated === !!translator.current?.on
+      void (show ? view.current?.addAnnotation({ value: a.cfi, color: a.color }) : view.current?.deleteAnnotation({ value: a.cfi }))?.catch(() => {})
+    }
+  }, [])
+
+  const lastCss = useRef('')
   const applyStyles = useCallback((p: ReaderPrefs) => {
     const r = view.current?.renderer
     if (!r) return
@@ -64,7 +116,11 @@ export default function EpubReader({ file, entry, blob, onEnd, onClose }: Reader
     r.setAttribute('margin', '14px')
     r.setAttribute('max-inline-size', '720px')
     r.toggleAttribute('animated', !matchMedia('(prefers-reduced-motion: reduce)').matches)
-    r.setStyles?.(bookCss(p))
+    // Repetir los mismos estilos recarga la letra y, por un instante, el texto mide distinto y la página salta.
+    const css = bookCss(p)
+    if (css === lastCss.current) return
+    lastCss.current = css
+    r.setStyles?.(css)
   }, [])
 
   const turn = useCallback((dir: 'left' | 'right' | 'next' | 'prev') => {
@@ -90,6 +146,7 @@ export default function EpubReader({ file, entry, blob, onEnd, onClose }: Reader
   useEffect(() => {
     const v = document.createElement('foliate-view') as FoliateView
     view.current = v
+    lastCss.current = ''
     Object.assign(v.style, { display: 'block', width: '100%', height: '100%' })
     host.current!.append(v)
     let alive = true
@@ -112,7 +169,7 @@ export default function EpubReader({ file, entry, blob, onEnd, onClose }: Reader
       // Lo que mueve la propia maquetación (girar, cambiar la letra) no toca la posición guardada.
       if (!opened || reason === 'anchor') return
       const fraction = Math.min(1, l.fraction)
-      void saveFilePosition(file, { cfi: l.cfi, fraction })
+      void saveFilePosition(file, { cfi: l.cfi, translated: !!translator.current?.on, fraction })
 
       const total = l.location.total * BYTES_PER_PAGE
       const bytes = fraction * total
@@ -134,8 +191,24 @@ export default function EpubReader({ file, entry, blob, onEnd, onClose }: Reader
       session.touch()
     }
 
+    const tr = translator.current = new Translator({
+      fileId: file.id, title: entry.title,
+      visible: () => v.lastLocation?.range,
+      keep: range => void v.renderer.scrollToAnchor(skipSpaces(range)).catch(() => {}),
+      onProgress: f => { if (alive) setTranslating(f) },
+      onError: message => { if (alive) toast(message) },
+      nextDoc: async () => {
+        const index = v.renderer.getContents()[0]?.index ?? -1
+        const next = v.book.sections.slice(index + 1).find(s => s.linear !== 'no')
+        return await next?.createDocument?.() ?? null
+      },
+    }, !!entry.translate)
+
     v.addEventListener('load', e => {
       const { doc, index } = (e as CustomEvent<{ doc: Document; index: number }>).detail
+      if (!v.isFixedLayout) void tr.attach(doc)
+      // Al llegar la tipografía el texto se recoloca: se vuelve a la misma palabra.
+      doc.fonts?.addEventListener('loadingdone', () => { if (alive && v.renderer.getContents().some(c => c.doc === doc)) v.renderer.render?.() })
       let start: { x: number; y: number; t: number; selecting: boolean; top: boolean; end: boolean } | null = null
       const hasSelection = () => !(doc.getSelection()?.isCollapsed ?? true)
       doc.addEventListener('keydown', onKey)
@@ -197,7 +270,9 @@ export default function EpubReader({ file, entry, blob, onEnd, onClose }: Reader
       })
     })
     v.addEventListener('create-overlay', () => {
-      for (const a of live.current.annotations ?? []) if (a.type === 'highlight' && a.cfi) void v.addAnnotation({ value: a.cfi, color: a.color })
+      // Con la traducción puesta hay que esperar a que el texto sea el definitivo.
+      if (tr.on) void tr.ready.then(() => { if (alive) drawHighlights() })
+      else drawHighlights()
     })
     v.addEventListener('draw-annotation', e => {
       const { draw, annotation } = (e as CustomEvent).detail
@@ -221,13 +296,16 @@ export default function EpubReader({ file, entry, blob, onEnd, onClose }: Reader
           if (r.scrolled) setChapterEnd(r.viewSize - r.end <= 4 && r.viewSize > 0)
         })
         applyStyles(live.current.settings)
-        await v.init({ lastLocation: file.cfi, showTextStart: !file.cfi })
+        // Abrir por la palabra exacta solo es seguro si el texto es el mismo que cuando se guardó.
+        const loose = file.cfi && (entry.translate || file.translated)
+        await v.init({ lastLocation: loose ? paragraphStart(file.cfi!) : file.cfi, showTextStart: !file.cfi })
+        if (file.cfi) await goToCfi(file.cfi, file.translated)
         if (!alive) return
         opened = true
         const l = v.lastLocation
         if (l) previous = { bytes: l.fraction * l.location.total * BYTES_PER_PAGE, at: Date.now() }
         // Deja constancia de que se ha abierto sin mover la posición exacta.
-        void saveFilePosition(file, { fraction: file.cfi ? file.fraction : l?.fraction ?? 0, cfi: file.cfi ?? l?.cfi })
+        void saveFilePosition(file, file.cfi ? { fraction: file.fraction } : { fraction: l?.fraction ?? 0, cfi: l?.cfi, translated: tr.on })
         setReady(true)
       } catch (e) {
         console.error(e)
@@ -237,6 +315,7 @@ export default function EpubReader({ file, entry, blob, onEnd, onClose }: Reader
     addEventListener('keydown', onKey)
     return () => {
       alive = false
+      tr.close()
       removeEventListener('keydown', onKey)
       try { v.close() } catch { /* aún no se había abierto */ }
       v.book?.destroy?.()
@@ -258,6 +337,28 @@ export default function EpubReader({ file, entry, blob, onEnd, onClose }: Reader
   }, [settings, ready, applyStyles])
 
   const goTo = (target: string) => { setSheet(null); setBars(false); void view.current?.goTo(target) }
+  const goToAnnotation = (a: Annotation) => { setSheet(null); setBars(false); void goToCfi(a.cfi!, a.translated) }
+
+  const toggleTranslation = async () => {
+    const t = translator.current
+    if (!t) return
+    if (!t.on) {
+      if (!await proxyBase()) return setNoProxy(true)
+      if (!prefs.translateOk) {
+        if (!await confirmDialog({
+          title: '¿Traducir al español?', ok: 'Traducir',
+          text: 'El texto de cada capítulo se envía a tu proxy de Cloudflare, que lo traduce con inteligencia artificial. Puede tener errores. Lo traducido se guarda en el móvil.',
+        })) return
+        await setPrefs({ translateOk: true })
+      }
+    }
+    const on = !t.on
+    setBars(false)
+    if (on) await t.enable()
+    else t.disable()
+    await updateEntry(entry.id, { translate: on })
+    drawHighlights()
+  }
 
   // Se lee de la base y no de la pantalla: dos toques seguidos no se pisan.
   const changeSettings = async (patch: Partial<ReaderPrefs>) => {
@@ -270,7 +371,7 @@ export default function EpubReader({ file, entry, blob, onEnd, onClose }: Reader
     if (a.type !== 'bookmark' || !a.cfi) return false
     return compare(a.cfi, collapse(loc.cfi)) >= 0 && compare(a.cfi, collapse(loc.cfi, true)) <= 0
   })
-  const base = () => ({ id: uid(), entryId: entry.id, fileId: file.id, createdAt: Date.now(), chapter: loc?.tocItem?.label?.trim() })
+  const base = () => ({ id: uid(), entryId: entry.id, fileId: file.id, createdAt: Date.now(), translated: !!translator.current?.on, chapter: loc?.tocItem?.label?.trim() })
   const toggleBookmark = async () => {
     if (!loc) return
     if (bookmark) return void db.annotations.delete(bookmark.id)
@@ -289,7 +390,7 @@ export default function EpubReader({ file, entry, blob, onEnd, onClose }: Reader
   }
   const removeAnnotation = async (a: Annotation) => {
     await db.annotations.delete(a.id)
-    if (a.type === 'highlight') void view.current?.deleteAnnotation({ value: a.cfi! })
+    if (a.type === 'highlight') void view.current?.deleteAnnotation({ value: a.cfi! }).catch(() => {})
   }
   const close = () => {
     // Al salir en las últimas páginas también se ofrece marcarlo como terminado.
@@ -312,7 +413,7 @@ export default function EpubReader({ file, entry, blob, onEnd, onClose }: Reader
       <p className="h-7 shrink-0 truncate px-8 pt-2 text-center text-[12px] opacity-55">{loc?.tocItem?.label?.trim() || entry.title}</p>
       <div ref={host} className={`min-h-0 flex-1 transition-opacity duration-300 ${ready ? '' : 'opacity-0'}`} />
       <div className="flex h-6 shrink-0 items-center justify-between px-6 text-[12px] tabular-nums opacity-55">
-        <span>{loc && `${left} min para acabar el capítulo`}</span><span>{loc && `${percent(loc.fraction)} %`}</span>
+        <span role="status">{translating != null ? `Traduciendo el capítulo, ${percent(translating)} %` : loc && `${left} min para acabar el capítulo`}</span><span>{loc && `${percent(loc.fraction)} %`}</span>
       </div>
     </div>
     {!ready && <p className="anim-pulse absolute inset-0 grid place-items-center opacity-60">Abriendo…</p>}
@@ -337,6 +438,7 @@ export default function EpubReader({ file, entry, blob, onEnd, onClose }: Reader
       <div className="flex h-13 items-center justify-between px-3">
         <button aria-label="Índice, marcadores y notas" className={iconButton} onClick={() => setSheet('contents')}><List size={24} /></button>
         <span className="text-[14px] tabular-nums">{percent(shown)} %</span>
+        {!view.current?.isFixedLayout && <button aria-label={entry.translate ? 'Ver el texto original' : 'Traducir al español'} aria-pressed={!!entry.translate} className={`${iconButton} rounded-full ${entry.translate ? 'text-[#f2644b]' : ''}`} onClick={() => void toggleTranslation()}><Languages size={23} /></button>}
         <button aria-label="Ajustes de lectura" className={iconButton} onClick={() => setSheet('settings')}><Type size={23} /></button>
       </div>
     </div>
@@ -360,6 +462,11 @@ export default function EpubReader({ file, entry, blob, onEnd, onClose }: Reader
       </div>
     </Sheet>}
 
+    {noProxy && <Sheet title="Falta activar la traducción" onClose={() => setNoProxy(false)}>
+      <p className="text-muted">La traducción la hace tu proxy de Cloudflare. Pega su dirección en Ajustes, en «Fuentes y conexión», y vuelve a probar.</p>
+      <Button variant="primary" className="mt-4 w-full" onClick={() => go('ajustes', { replace: true })}>Ir a Ajustes</Button>
+    </Sheet>}
+
     {sheet === 'contents' && <Sheet title={entry.title} className="h-[88%]" onClose={() => setSheet(null)}>
       <div className="sticky top-0 z-10 bg-surface pb-3"><Segmented label="Contenido" value={tab} onChange={setTab} options={[['toc', 'Índice'], ['bookmark', 'Marcadores'], ['highlight', 'Subrayados']]} /></div>
       {tab === 'toc'
@@ -369,7 +476,7 @@ export default function EpubReader({ file, entry, blob, onEnd, onClose }: Reader
         : <>
           {!list.length && <p className="py-10 text-center text-muted">{tab === 'bookmark' ? 'Toca el marcapáginas de arriba para guardar una página.' : 'Mantén pulsado un texto para subrayarlo o añadir una nota.'}</p>}
           {list.map(a => <div key={a.id} className="flex items-start border-b border-line last:border-0">
-            <button className="min-w-0 flex-1 py-3 text-left" onClick={() => goTo(a.cfi!)}>
+            <button className="min-w-0 flex-1 py-3 text-left" onClick={() => goToAnnotation(a)}>
               <span className={`line-clamp-3 text-[15px] leading-snug ${a.type === 'highlight' ? 'border-l-4 pl-3' : ''}`} style={{ borderColor: HIGHLIGHTS[a.color ?? ''] }}>{a.text || 'Página guardada'}</span>
               {a.note && <span className="mt-1.5 line-clamp-4 block text-[15px] whitespace-pre-line">{a.note}</span>}
               <span className="mt-1 block text-[13px] text-muted">{[a.chapter, `${percent(a.fraction)} %`].filter(Boolean).join(', ')}</span>
@@ -383,7 +490,7 @@ export default function EpubReader({ file, entry, blob, onEnd, onClose }: Reader
     {editing && <NoteSheet annotation={editing} onClose={() => setEditing(null)} onDelete={() => { void removeAnnotation(editing); setEditing(null) }}
       onSave={async (note, color) => {
         await db.annotations.update(editing.id, { note: note.trim() || undefined, color })
-        void view.current?.addAnnotation({ value: editing.cfi!, color })
+        if (!!editing.translated === !!translator.current?.on) void view.current?.addAnnotation({ value: editing.cfi!, color }).catch(() => {})
         setEditing(null)
       }} />}
   </div>

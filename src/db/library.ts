@@ -106,7 +106,8 @@ export async function restartEntry(id: string) {
 }
 
 export async function deleteFile(id: string) {
-  await db.transaction('rw', db.files, db.blobs, db.annotations, async () => {
+  await db.transaction('rw', db.files, db.blobs, db.annotations, db.translations, async () => {
+    await db.translations.where('fileId').equals(id).delete()
     await db.annotations.where('fileId').equals(id).delete()
     await db.blobs.delete(id)
     await db.files.delete(id)
@@ -114,8 +115,9 @@ export async function deleteFile(id: string) {
 }
 
 export async function deleteEntry(id: string) {
-  await db.transaction('rw', [db.entries, db.files, db.blobs, db.covers, db.annotations], async () => {
+  await db.transaction('rw', [db.entries, db.files, db.blobs, db.covers, db.annotations, db.translations], async () => {
     const ids = await db.files.where('entryId').equals(id).primaryKeys()
+    await db.translations.where('fileId').anyOf(ids).delete()
     await db.blobs.bulkDelete(ids)
     await db.files.bulkDelete(ids)
     await db.annotations.where('entryId').equals(id).delete()

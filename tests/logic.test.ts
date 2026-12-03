@@ -8,10 +8,11 @@ import { toWork as openLibraryWork } from '../src/sources/openlibrary.ts'
 import { parseKitsu } from '../src/sources/kitsu.ts'
 import { mergeResults } from '../src/sources/merge.ts'
 import { flipName, toWork as gutenbergWork } from '../src/sources/gutendex.ts'
+import { hash, pack } from '../src/reader/translator.ts'
 import type { BookFile, Entry, Session } from '../src/db/types.ts'
 import type { Work } from '../src/sources/types.ts'
 // @ts-expect-error: el Worker es JavaScript sin tipos
-import worker, { isAllowed } from '../proxy/worker.js'
+import worker, { isAllowed, parseNumbered } from '../proxy/worker.js'
 
 const entry = (p: Partial<Entry> = {}): Entry => ({
   id: 'e', kind: 'manga', title: 'T', authors: [], genres: [], refs: [], shelf: 'reading',
@@ -247,5 +248,40 @@ describe('proxy', () => {
     expect((await call({ method: 'POST' })).status).toBe(405)
     expect((await call({ headers: { origin: 'https://otro.com' } }, { ALLOWED_ORIGINS: 'https://yo.github.io' })).status).toBe(403)
     expect((await worker.fetch(new Request('https://p/?url=https%3A%2F%2Fevil.com'), {})).status).toBe(403)
+  })
+})
+
+describe('traducción', () => {
+  it('separa la respuesta por marcas y deja en null lo que falte', () => {
+    expect(parseNumbered('Claro:\n[[1]] Uno\nsigue\n\n[[3]] Tres [[9]] de más', 3)).toEqual(['Uno sigue', null, 'Tres'])
+    expect(parseNumbered(undefined, 1)).toEqual([null])
+  })
+  it('reparte en envíos sin perder ni desordenar nada', () => {
+    const list = Array.from({ length: 50 }, (_, i) => ({ text: 'x'.repeat(i % 7 === 0 ? 2000 : 100), i }))
+    const packs = pack(list)
+    expect(packs.flat().map(x => x.i)).toEqual(list.map(x => x.i))
+    expect(packs.every(p => p.length === 1 || p.reduce((n, x) => n + x.text.length, 0) <= 1500)).toBe(true)
+    expect(pack([])).toEqual([])
+    expect(hash('a')).not.toBe(hash('b'))
+  })
+  const post = (body: unknown, env = {}) => worker.fetch(new Request('https://p/translate', { method: 'POST', body: JSON.stringify(body) }), env)
+  it('traduce, completa con el modelo de reserva y avisa de la cuota', async () => {
+    const asked: string[] = []
+    const AI = { run: async (model: string, o: { messages: { content: string }[] }) => {
+      asked.push(o.messages[1].content)
+      return model.includes('gemma') ? { choices: [{ message: { content: '[[1]] Hola' } }] } : { response: '[[1]] Adiós' }
+    } }
+    const res = await post({ title: 'X', texts: ['Hello', 'Bye'] }, { AI })
+    expect(await res.json()).toEqual({ texts: ['Hola', 'Adiós'] })
+    expect(asked[1]).toBe('[[1]] Bye')
+    const spent = await post({ texts: ['Hello'] }, { AI: { run: async () => { throw new Error('3036: You have used up your daily free allocation') } } })
+    expect([spent.status, await spent.text()]).toEqual([429, 'cuota'])
+  })
+  it('rechaza peticiones raras, sin enlace de IA o de otra web', async () => {
+    const AI = { run: async () => ({ response: '' }) }
+    expect((await post({ texts: ['a'] })).status).toBe(501)
+    for (const texts of [[], [''], [1], 'a', ['x'.repeat(9000)], Array(61).fill('a')]) expect((await post({ texts }, { AI })).status).toBe(400)
+    expect((await post({ texts: ['a'] }, { AI, ALLOWED_ORIGINS: 'https://mia.com' })).status).toBe(403)
+    expect((await worker.fetch(new Request('https://p/', { method: 'POST' }), { AI })).status).toBe(405)
   })
 })

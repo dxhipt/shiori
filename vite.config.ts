@@ -13,7 +13,8 @@ import worker from './proxy/worker.js'
 /** En local, el mismo código del Cloudflare Worker responde en /__proxy. */
 function localProxy(): Plugin {
   const handle = async (req: IncomingMessage, res: ServerResponse) => {
-    const request = new Request('http://localhost' + (req.url ?? '/'), { method: req.method })
+    const body = req.method === 'POST' ? Readable.toWeb(req) as unknown as BodyInit : undefined
+    const request = new Request('http://localhost' + (req.url ?? '/'), { method: req.method, body, duplex: 'half' } as RequestInit)
     const response: Response = await worker.fetch(request, {})
     res.statusCode = response.status
     response.headers.forEach((v, k) => res.setHeader(k, v))

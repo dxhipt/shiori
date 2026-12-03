@@ -1,6 +1,6 @@
 declare module 'foliate-js/view.js' {
   export interface TocItem { id?: number; label: string; href: string; subitems?: TocItem[] | null }
-  export interface Section { id: string; size: number; linear?: string; load(): Promise<string> }
+  export interface Section { id: string; size: number; linear?: string; load(): Promise<string>; createDocument?(): Promise<Document> }
   export interface Book {
     metadata?: Record<string, unknown>
     sections: Section[]
@@ -21,6 +21,8 @@ declare module 'foliate-js/view.js' {
   }
   export interface Renderer extends HTMLElement {
     setStyles?(css: string | [string, string]): void
+    render?(): void
+    scrollToAnchor(anchor: Range | Element | number): Promise<void>
     getContents(): { index: number; doc: Document; overlayer?: unknown }[]
     containerPosition: number
     readonly start: number
@@ -39,6 +41,7 @@ declare module 'foliate-js/view.js' {
     close(): void
     init(o: { lastLocation?: string; showTextStart?: boolean }): Promise<void>
     goTo(target: string | number): Promise<unknown>
+    resolveNavigation(target: string): { index: number; anchor(doc: Document): Range | Element | number }
     goToFraction(f: number): Promise<void>
     goLeft(): Promise<void>
     goRight(): Promise<void>

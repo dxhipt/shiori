@@ -17,6 +17,7 @@ const frameText = (page: Page) => page.evaluate(() => {
   const view = document.querySelector('foliate-view') as any
   return view.lastLocation.range.toString().trim().slice(0, 60) as string
 })
+const pageText = (page: Page) => page.evaluate(() => (document.querySelector('foliate-view') as any).lastLocation.range.toString() as string)
 /** Abre la ficha desde la biblioteca y entra a leer. */
 async function openAndRead(page: Page, title: RegExp) {
   await page.getByRole('button', { name: title }).first().click()
@@ -140,6 +141,90 @@ test('EPUB: importar, leer, volver al mismo sitio, subrayar y terminar', async (
   await page.getByRole('button', { name: 'Marcar como terminado' }).click()
   await expect(page.getByRole('button', { name: /Tu valoración/ })).toContainText('Muy buena')
   expect((await rows(page, 'entries'))[0]).toMatchObject({ shelf: 'finished', rating: 4 })
+})
+
+// Sin service worker: en WebKit se saltaría la simulación del traductor después de recargar.
+test.describe(() => {
+test.use({ serviceWorkers: 'block' })
+test('traducir al español: cambia el texto, se guarda y se puede volver al original', async ({ page }) => {
+  let calls = 0, quota = false
+  await page.route('**/__proxy/translate', async r => {
+    calls++
+    if (quota) return r.fulfill({ status: 429, body: 'cuota' })
+    const { texts } = r.request().postDataJSON() as { texts: string[] }
+    await r.fulfill({ json: { texts: texts.map(t => `ESP ${t} y además un poco más largo`) } })
+  })
+  await importFiles(page, ['estacion.epub'])
+  await page.getByRole('button', { name: 'Listo' }).click()
+  await openAndRead(page, /La estación de Irene/)
+  await expect(page.getByText('min para acabar el capítulo')).toBeVisible()
+  await page.waitForTimeout(700)
+  for (let i = 0; i < 3; i++) { await tapAt(page, 0.92); await page.waitForTimeout(600) }
+  const original = await pageText(page)
+  expect(original).not.toContain('ESP')
+  const here = () => page.evaluate(() => {
+    const { range } = (document.querySelector('foliate-view') as any).lastLocation
+    const p = [...range.startContainer.ownerDocument.querySelectorAll('p')].find(x => range.comparePoint(x, x.childNodes.length) > 0 || (range.intersectsNode(x) && x.contains(range.startContainer)))
+    return (p as Element).textContent!.match(/d.d+/)?.[0]
+  })
+  const paragraph = await here()
+
+  await tapAt(page, 0.5)
+  await page.waitForTimeout(400)
+  await page.getByRole('button', { name: 'Traducir al español' }).click()
+  await page.getByRole('button', { name: 'Traducir', exact: true }).click()
+  await expect.poll(() => pageText(page)).toContain('ESP')
+  // Sigo en el mismo párrafo aunque el texto mida distinto.
+  await page.waitForTimeout(1500)
+  expect(await here()).toBe(paragraph)
+  await shot(page, '09-traducido')
+  // Con este capítulo y el siguiente ya traducidos no hacen falta más peticiones.
+  const translations = async () => (await rows(page, 'translations')).length
+  await expect.poll(translations).toBeGreaterThanOrEqual(38)
+  for (let i = 0; i < 2; i++) { await tapAt(page, 0.92); await page.waitForTimeout(600) }
+  const reading = await frameText(page), done = calls
+
+  // Al volver a abrir: mismo sitio, en español y sin gastar cuota.
+  await page.reload()
+  await expect(page.getByText('min para acabar el capítulo')).toBeVisible()
+  await expect.poll(() => frameText(page)).toBe(reading)
+  expect(calls).toBe(done)
+
+  // Un subrayado sobre la traducción no se pinta sobre el original.
+  await page.evaluate(() => {
+    const { range } = (document.querySelector('foliate-view') as any).lastLocation
+    const doc = range.startContainer.ownerDocument as Document
+    const p = [...doc.querySelectorAll('p')].find(x => range.intersectsNode(x) && range.comparePoint(x, 0) >= 0)!
+    const t = [...p.childNodes].find(n => n.textContent!.trim())!
+    const r = doc.createRange(); r.setStart(t, 0); r.setEnd(t, 20)
+    doc.getSelection()!.removeAllRanges(); doc.getSelection()!.addRange(r)
+  })
+  await page.getByRole('button', { name: 'Subrayar en amarillo' }).click()
+  await expect.poll(async () => (await rows(page, 'annotations'))[0]?.translated).toBe(true)
+
+  await page.waitForTimeout(600)
+  await tapAt(page, 0.5)
+  await page.waitForTimeout(400)
+  await page.getByRole('button', { name: 'Ver el texto original' }).click()
+  await expect.poll(() => pageText(page)).not.toContain('ESP')
+  expect((await rows(page, 'entries'))[0].translate).toBe(false)
+  await page.reload()
+  await expect(page.getByText('min para acabar el capítulo')).toBeVisible()
+  expect(await pageText(page)).not.toContain('ESP')
+
+  // Sin cuota: avisa y se queda el original en lo que falte.
+  await tapAt(page, 0.5)
+  await page.waitForTimeout(400)
+  quota = true
+  await page.getByRole('button', { name: 'Traducir al español' }).click()
+  await expect.poll(() => pageText(page)).toContain('ESP')
+  await tapAt(page, 0.5)
+  await page.waitForTimeout(400)
+  await page.getByRole('button', { name: 'Índice, marcadores y notas' }).click()
+  await page.getByRole('button', { name: 'Capítulo 3' }).click()
+  await expect(page.getByText('Se ha acabado la traducción gratuita de hoy')).toBeVisible()
+  expect(await frameText(page)).toContain('Capítulo 3')
+})
 })
 
 test('EPUB en scroll continuo: cambia de capítulo', async ({ page }) => {

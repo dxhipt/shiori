@@ -1,6 +1,6 @@
 import Dexie, { type EntityTable, type Table } from 'dexie'
 import { DB_NAME } from '../config.ts'
-import type { Annotation, Blobs, BookFile, CacheRow, CoverRow, Entry, Prefs, Session } from './types.ts'
+import type { Annotation, Blobs, BookFile, CacheRow, CoverRow, Entry, Prefs, Session, TranslationRow } from './types.ts'
 
 export const db = new Dexie(DB_NAME) as Dexie & {
   entries: EntityTable<Entry, 'id'>
@@ -10,6 +10,7 @@ export const db = new Dexie(DB_NAME) as Dexie & {
   annotations: EntityTable<Annotation, 'id'>
   sessions: EntityTable<Session, 'id'>
   cache: EntityTable<CacheRow, 'key'>
+  translations: EntityTable<TranslationRow, 'key'>
   prefs: Table<{ id: string; value: Partial<Prefs> }, string>
 }
 
@@ -23,6 +24,7 @@ db.version(1).stores({
   cache: 'key, at',
   prefs: 'id',
 })
+db.version(2).stores({ translations: 'key, fileId' })
 
 /** Sin crypto.randomUUID: no existe al probar por http en la red local. */
 export const uid = () =>
