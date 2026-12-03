@@ -1,0 +1,10 @@
+node_modules
+dist
+public/vendor
+test-results
+playwright-report
+e2e/fixtures
+e2e/capturas
+.env.local
+.wrangler
+*.log
